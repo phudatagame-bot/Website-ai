@@ -2,7 +2,7 @@ from pydantic import BaseModel, Field, model_validator
 from typing import Literal
 
 ProviderName = Literal["openai", "claude", "gemini"]
-Mode = Literal["fast", "smart", "compare"]
+Mode = Literal["fusion", "smart", "fast", "compare"]
 
 
 class Attachment(BaseModel):
@@ -17,7 +17,7 @@ class ChatRequest(BaseModel):
     conversation_id: str | None = Field(default=None, max_length=80)
     skill_ids: list[str] = Field(default_factory=list, max_length=8)
     auto_skills: bool = True
-    mode: Mode = "smart"
+    mode: Mode = "fusion"
     compare: bool = False  # legacy flag, same as mode="compare"
     compare_providers: list[ProviderName] = Field(default_factory=list, max_length=3)
     attachments: list[Attachment] = Field(default_factory=list, max_length=4)
@@ -27,3 +27,10 @@ class ChatRequest(BaseModel):
         if self.compare:
             self.mode = "compare"
         return self
+
+
+class ProviderSettings(BaseModel):
+    provider: ProviderName
+    api_key: str | None = Field(default=None, max_length=500)
+    model: str | None = Field(default=None, max_length=120)
+    clear: bool = False

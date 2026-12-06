@@ -121,8 +121,8 @@ function traceBlock(d) {
   if (!steps.length && !skills.length && !(d.notes || []).length) return null;
   const det = document.createElement("details"); det.className = "trace";
   const sum = document.createElement("summary");
-  const names = { plan: "lập kế hoạch", answer: "trả lời", review: "kiểm tra & chỉnh" };
-  sum.textContent = "🧠 " + (steps.map(s => (names[s.step] || s.step) + (s.ok ? "" : " ✗")).join(" → ") || "chi tiết")
+  const names = { plan: "lập kế hoạch", answer: "trả lời", review: "kiểm tra & chỉnh", merge: "hợp nhất" };
+  sum.textContent = "🧠 " + (steps.map(s => (names[s.step] || s.step.replace("draft:", "bản nháp ")) + (s.ok ? "" : " ✗")).join(" → ") || "chi tiết")
     + (skills.length ? " · skill: " + skills.join(", ") : "");
   det.append(sum);
   (d.notes || []).forEach(n => { const p = document.createElement("div"); p.textContent = "⚠ " + n; det.append(p); });
@@ -201,7 +201,45 @@ $("attach").onchange = async e => {
 
 /* ---------- analyzer panel ---------- */
 $("analyzeTab").onclick = () => { $("analyzer").classList.remove("hidden"); };
-$("chatTab").onclick = () => { $("analyzer").classList.add("hidden"); };
+$("chatTab").onclick = () => { $("analyzer").classList.add("hidden"); $("settings").classList.add("hidden"); };
+$("settingsTab").onclick = () => { $("settings").classList.toggle("hidden"); loadSettings(); };
+
+/* ---------- API settings ---------- */
+const LABELS = { openai: "OpenAI", claude: "Claude (Anthropic)", gemini: "Gemini (Google)" };
+async function loadSettings() {
+  const r = await api("/api/settings"); if (!r.ok) return;
+  const { providers } = await r.json();
+  const box = $("settingsRows"); box.replaceChildren();
+  providers.forEach(p => {
+    const row = document.createElement("div"); row.className = "setrow";
+    const title = document.createElement("b");
+    title.textContent = LABELS[p.id] + (p.configured ? "  ✓ " + p.key_hint : "  — chưa có key");
+    const key = document.createElement("input"); key.type = "password"; key.autocomplete = "off";
+    key.placeholder = "Dán API key mới (để trống = giữ nguyên)";
+    const model = document.createElement("input"); model.value = p.model; model.placeholder = "Model";
+    const save = document.createElement("button"); save.textContent = "Lưu";
+    const test = document.createElement("button"); test.className = "ghost"; test.textContent = "Kiểm tra";
+    const del = document.createElement("button"); del.className = "ghost"; del.textContent = "Xoá key";
+    const msg = document.createElement("span"); msg.className = "setmsg";
+    const send = async (payload, okText) => {
+      const res = await api("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: p.id, ...payload }) });
+      const d = await res.json();
+      if (!res.ok) { msg.textContent = "✗ " + (d.detail || "Lỗi"); return; }
+      msg.textContent = okText; loadBase(); setTimeout(loadSettings, 900);
+    };
+    save.onclick = () => send({ api_key: key.value, model: model.value }, "✓ Đã lưu");
+    del.onclick = () => confirm("Xoá key " + LABELS[p.id] + "?") && send({ clear: true }, "✓ Đã xoá key");
+    test.onclick = async () => {
+      msg.textContent = "Đang kiểm tra…";
+      const res = await api("/api/settings/test", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: p.id }) });
+      const d = await res.json();
+      msg.textContent = !res.ok ? "✗ " + (d.detail || "Lỗi") : d.ok ? "✓ Key hoạt động (" + d.model + ")" : "✗ " + d.error;
+    };
+    row.append(title, key, model, save, test, del, msg); box.append(row);
+  });
+}
 $("upload").onclick = async () => {
   const f = $("file").files[0];
   if (!f) { $("analysisResult").textContent = "Hãy chọn file trước."; return; }
@@ -244,7 +282,7 @@ $("composer").onsubmit = async e => {
   addMessage("Bạn", message + (attachments.length ? "\n📎 " + attachments.map(a => a.name).join(", ") : ""), { user: true });
   attachments = []; renderChips();
   $("send").disabled = true; $("send").textContent = "Đang xử lý…";
-  const wait = addMessage(mode === "smart" ? "ROXBOY đang suy nghĩ" : "ROXBOY đang trả lời", "", { thinking: true });
+  const wait = addMessage(mode === "smart" || mode === "fusion" ? "ROXBOY đang suy nghĩ" : "ROXBOY đang trả lời", "", { thinking: true });
   try {
     const r = await api("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const d = await r.json(); wait.remove();

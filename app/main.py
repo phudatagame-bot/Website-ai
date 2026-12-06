@@ -7,11 +7,13 @@ from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Request, U
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.agents.orchestrator import clean_title, compose_system_prompt, run_compare, run_single, run_smart
+from app.agents.orchestrator import (clean_title, compose_system_prompt, run_compare, run_fusion, run_single,
+                                     run_smart)
 from app.config import (APP_ACCESS_KEY, APP_NAME, APP_VERSION, MAX_HISTORY_MESSAGES, MAX_UPLOAD_MB,
                         RATE_LIMIT_PER_MIN, STATIC_PATH, SYSTEM_PROMPT_PATH)
-from app.models import ChatRequest
-from app.providers.base import configured_providers, default_model
+from app.models import ChatRequest, ProviderSettings
+from app.providers.base import PROVIDERS, configured_providers, default_model, generate_reliable
+from app.services import env_store
 from app.services.file_analyzer import analyze_upload
 from app.services.memory import (add_message, create_conversation, delete_conversation, get_messages,
                                  init_db, list_conversations)
@@ -130,6 +132,10 @@ async def chat(req: ChatRequest, request: Request):
             out = {"answer": r.text, "provider": r.provider, "model": r.model, "notes": r.notes,
                    "trace": [{"step": "answer", "provider": r.provider, "model": r.model, "ok": True}],
                    "plan": "", "pipeline": "direct"}
+        elif req.mode == "fusion":
+            ready_list = [p for p in PROVIDERS if ready[p]]
+            out = await run_fusion(prompt, system, ready_list,
+                                   has_attachments=bool(attachments), original_message=req.message)
         else:
             out = await run_smart(req.provider, prompt, system, model,
                                   has_attachments=bool(attachments), original_message=req.message)
@@ -140,6 +146,40 @@ async def chat(req: ChatRequest, request: Request):
         raise
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(502, f"Provider request failed: {type(exc).__name__}: {str(exc)[:400]}")
+
+
+def _local_or_keyed(request: Request) -> None:
+    """Changing API keys is only allowed from this machine unless APP_ACCESS_KEY protects the server."""
+    host = request.client.host if request.client else ""
+    if not APP_ACCESS_KEY and host not in ("127.0.0.1", "::1", "localhost"):
+        raise HTTPException(403, "Settings can only be changed from localhost (or set APP_ACCESS_KEY).")
+
+
+@api.get("/settings")
+async def get_settings():
+    return {"providers": env_store.status()}
+
+
+@api.post("/settings")
+async def save_settings(body: ProviderSettings, request: Request):
+    _local_or_keyed(request)
+    try:
+        env_store.update(body.provider, body.api_key, body.model, body.clear)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return {"providers": env_store.status()}
+
+
+@api.post("/settings/test")
+async def test_settings(body: ProviderSettings, request: Request):
+    _local_or_keyed(request)
+    if not configured_providers()[body.provider]:
+        raise HTTPException(400, "No API key set for this provider.")
+    try:
+        r = await generate_reliable(body.provider, "Reply with exactly: OK", "You are a connectivity test.", retries=0)
+        return {"ok": True, "model": r.model, "reply": r.text[:40]}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
 
 
 @api.post("/analyze")

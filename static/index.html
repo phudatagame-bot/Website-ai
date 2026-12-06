@@ -11,6 +11,7 @@
     <button id="newChat" class="new-chat">＋ Cuộc trò chuyện mới</button>
     <div class="side-label">KHÔNG GIAN LÀM VIỆC</div>
     <button class="nav active" id="chatTab">◈ AI Chat</button>
+    <button class="nav" id="settingsTab">⚙ Cài đặt API</button>
     <button class="nav" id="analyzeTab">⌘ Phân tích file / dự án</button>
     <div class="side-label">GẦN ĐÂY</div><div id="history" class="history"></div>
     <div class="sidebar-foot">Đa nhà cung cấp · Lịch sử lưu trên máy</div>
@@ -20,6 +21,7 @@
     <section class="controls">
       <label>Nhà cung cấp<select id="provider"><option value="auto">Auto (tự chọn)</option><option value="openai">OpenAI</option><option value="claude">Claude</option><option value="gemini">Gemini</option></select></label>
       <label>Chế độ<select id="mode">
+        <option value="fusion">🔱 Kết hợp 3 AI (khuyên dùng khi viết code)</option>
         <option value="smart">🧠 Thông minh (lập kế hoạch → trả lời → kiểm tra)</option>
         <option value="fast">⚡ Nhanh (1 lượt)</option>
         <option value="compare">⚖ So sánh nhiều AI</option></select></label>
@@ -30,6 +32,10 @@
       <label><input type="checkbox" value="openai" checked> OpenAI</label>
       <label><input type="checkbox" value="claude" checked> Claude</label>
       <label><input type="checkbox" value="gemini"> Gemini</label>
+    </section>
+    <section id="settings" class="analyzer hidden">
+      <h2>Cài đặt API</h2><p>Thay key/model cho từng AI. Key được lưu vào file <code>.env</code> trên máy bạn và có hiệu lực ngay, không cần khởi động lại.</p>
+      <div id="settingsRows"></div>
     </section>
     <section id="analyzer" class="analyzer hidden">
       <h2>Phân tích file & dự án</h2><p>Xem cấu trúc file hoặc ZIP. Code tải lên KHÔNG bao giờ được chạy; khoá bí mật tự động bị che.</p>

@@ -25,7 +25,14 @@ Windows: bấm đúp `run.bat` · Linux/macOS: `./run.sh` (tự tạo `.venv`).
 Sau khi chạy: Dashboard `/` · mọi file `.html` trong `static/` tại `/<tên>.html` · API docs `/docs`.
 Mở `.env` và điền ít nhất một API key (OPENAI / ANTHROPIC / GEMINI).
 
+## Cài đặt API trên giao diện
+Menu **⚙ Cài đặt API**: dán key mới, đổi model, bấm **Kiểm tra** để thử key, hoặc **Xoá key**.
+Lưu thẳng vào `.env`, có hiệu lực ngay. Chỉ đổi được từ chính máy chạy server (hoặc khi đã đặt `APP_ACCESS_KEY`).
+
 ## AI thông minh hơn ở đâu?
+
+- **Chế độ 🔱 Kết hợp 3 AI** (mặc định): lập kế hoạch → OpenAI, Claude, Gemini cùng viết bản nháp song song →
+  một AI hợp nhất thành 1 đáp án tốt nhất. Một AI lỗi thì các AI còn lại vẫn chạy. Câu đơn giản tự đi đường nhanh.
 
 - **Chế độ Thông minh**: Planner lập kế hoạch → Solver trả lời → Reviewer kiểm tra & chỉnh sửa.
   Câu hỏi đơn giản tự bỏ qua pipeline (1 lượt) để nhanh và rẻ.

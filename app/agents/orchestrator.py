@@ -86,6 +86,73 @@ async def run_smart(provider, prompt, system, model=None, *, force: bool = False
             "trace": trace, "plan": plan, "notes": notes, "pipeline": "plan-answer-review"}
 
 
+FUSION_SYSTEM = (
+    "You are the SYNTHESIZER agent. You receive a user request and independent draft answers written by "
+    "different AI models (A, B, C). Compare them: keep what is correct, resolve disagreements by reasoning "
+    "carefully, fix bugs, and merge the best parts into ONE final answer. For code, return one complete, "
+    "consistent, runnable solution. Reply in the user's language. Output ONLY the final answer; never mention "
+    "the drafts, the models or this process; never invent facts or test results."
+)
+PREFERRED_SYNTH = ("claude", "openai", "gemini")
+
+
+async def run_fusion(prompt, system, providers, *, force=False, has_attachments=False,
+                     original_message=None, gen_one=None, fallback_gen=None) -> dict:
+    """Plan -> parallel drafts from ALL configured providers -> synthesize one best answer."""
+    gen_one = gen_one or base.generate_reliable
+    request_text = original_message or prompt
+    if len(providers) < 2:
+        return await run_smart(providers[0] if providers else "auto", prompt, system, force=force,
+                               has_attachments=has_attachments, original_message=original_message,
+                               gen=fallback_gen)
+    if not (force or is_complex(request_text, has_attachments)):
+        return await run_smart("auto", prompt, system, original_message=request_text, gen=fallback_gen)
+
+    trace: list[dict] = []
+    plan = ""
+    try:
+        p = await gen_one(providers[0], prompt, PLANNER_SYSTEM)
+        plan = p.text.strip()[:1800]
+        trace.append({"step": "plan", "provider": p.provider, "model": p.model, "ok": True})
+    except Exception as exc:  # noqa: BLE001
+        trace.append({"step": "plan", "ok": False, "error": type(exc).__name__})
+    solver_system = system + (("\n\n## Internal plan (guidance for you; do not quote it)\n" + plan) if plan else "")
+
+    results = await asyncio.gather(*[gen_one(p, prompt, solver_system) for p in providers],
+                                   return_exceptions=True)
+    drafts = []
+    for name, r in zip(providers, results):
+        if isinstance(r, Exception):
+            trace.append({"step": f"draft:{name}", "provider": name, "ok": False, "error": type(r).__name__})
+        elif r.text.strip():
+            drafts.append(r)
+            trace.append({"step": f"draft:{name}", "provider": r.provider, "model": r.model, "ok": True})
+    if not drafts:
+        raise RuntimeError("All providers failed to produce a draft.")
+    if len(drafts) == 1:
+        d = drafts[0]
+        return {"answer": d.text, "provider": d.provider, "model": d.model, "trace": trace,
+                "plan": plan, "notes": ["Only one provider answered; synthesis skipped."], "pipeline": "fusion-1"}
+
+    labels = "ABC"
+    body = "\n\n".join(f"===== DRAFT {labels[i]} =====\n{d.text}" for i, d in enumerate(drafts))
+    synth_prompt = f"USER REQUEST:\n{prompt}\n\n{body}\n\nWrite the final merged answer now."
+    ok = [d.provider for d in drafts]
+    order = [p for p in PREFERRED_SYNTH if p in ok] + [p for p in ok if p not in PREFERRED_SYNTH]
+    for name in order:
+        try:
+            r = await gen_one(name, synth_prompt, FUSION_SYSTEM + "\n\n" + system)
+            if r.text.strip():
+                trace.append({"step": "merge", "provider": r.provider, "model": r.model, "ok": True})
+                return {"answer": r.text, "provider": "fusion(" + "+".join(ok) + ")", "model": r.model,
+                        "trace": trace, "plan": plan, "notes": [], "pipeline": "fusion"}
+        except Exception as exc:  # noqa: BLE001
+            trace.append({"step": "merge", "provider": name, "ok": False, "error": type(exc).__name__})
+    d = drafts[0]  # every synthesizer failed -> best raw draft
+    return {"answer": d.text, "provider": d.provider, "model": d.model, "trace": trace, "plan": plan,
+            "notes": ["Merge failed; showing the first draft."], "pipeline": "fusion-draft"}
+
+
 async def run_compare(providers, prompt, system):
     async def one(p):
         return await asyncio.wait_for(base.generate_reliable(p, prompt, system), REQUEST_TIMEOUT + 10)
