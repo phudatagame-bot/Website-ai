@@ -20,10 +20,9 @@ def test_args_defaults_and_public():
     assert launcher.parse_args(["--public", "--no-browser"]).public
 
 
-def test_ensure_env_creates_file_with_random_secret(tmp_path, monkeypatch):
-    (tmp_path / ".env.example").write_text("APP_SECRET=replace-with-a-long-random-secret\n")
+def test_ensure_keys_file_copies_example(tmp_path, monkeypatch):
+    (tmp_path / "api_keys.example.py").write_text("API_KEYS = {}\n")
     monkeypatch.setattr(launcher, "ROOT", tmp_path)
-    assert launcher.ensure_env() is True
-    text = (tmp_path / ".env").read_text()
-    assert "replace-with" not in text
-    assert launcher.ensure_env() is False
+    assert launcher.ensure_keys_file() is True
+    assert (tmp_path / "api_keys.py").exists()
+    assert launcher.ensure_keys_file() is False

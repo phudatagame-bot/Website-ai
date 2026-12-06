@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.agents.orchestrator import (clean_title, compose_system_prompt, run_compare, run_fusion, run_single,
                                      run_smart)
-from app.config import (APP_ACCESS_KEY, APP_NAME, APP_VERSION, MAX_HISTORY_MESSAGES, MAX_UPLOAD_MB,
+from app.config import (describe_env, APP_ACCESS_KEY, APP_NAME, APP_VERSION, MAX_HISTORY_MESSAGES, MAX_UPLOAD_MB,
                         RATE_LIMIT_PER_MIN, STATIC_PATH, SYSTEM_PROMPT_PATH)
 from app.models import ChatRequest, ProviderSettings
 from app.providers.base import PROVIDERS, configured_providers, default_model, generate_reliable
@@ -35,7 +35,7 @@ app.mount("/static", StaticFiles(directory=STATIC_PATH), name="static")
 
 
 def guard(request: Request) -> None:
-    """Optional shared-key protection for /api/* (set APP_ACCESS_KEY in .env)."""
+    """Optional shared-key protection for /api/* (set APP_ACCESS_KEY in api_keys.py)."""
     if APP_ACCESS_KEY:
         sent = request.headers.get("x-access-key", "")
         if not hmac.compare_digest(sent.encode(), APP_ACCESS_KEY.encode()):
@@ -103,7 +103,7 @@ async def chat(req: ChatRequest, request: Request):
         raise HTTPException(429, "Too many requests. Please wait a moment.")
     ready = configured_providers()
     if not any(ready.values()):
-        raise HTTPException(400, "No provider configured. Add an API key to .env and restart.")
+        raise HTTPException(400, "No provider configured. Open \"Cài đặt API\" (⚙) and paste a key, or edit api_keys.py. " + describe_env())
 
     skill_ids = resolve_skill_ids(req.skill_ids, req.message, req.auto_skills)
     system = compose_system_prompt(SYSTEM_PROMPT_PATH.read_text(encoding="utf-8"), select_skills(skill_ids))
@@ -157,7 +157,8 @@ def _local_or_keyed(request: Request) -> None:
 
 @api.get("/settings")
 async def get_settings():
-    return {"providers": env_store.status()}
+    configured_providers()  # refresh from api_keys.py first
+    return {"providers": env_store.status(), "diagnostics": describe_env()}
 
 
 @api.post("/settings")

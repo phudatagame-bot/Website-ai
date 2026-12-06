@@ -9,7 +9,7 @@ Chỉ cần một lệnh: `python app.py`.
 python app.py
 ```
 
-`app.py` tự động: kiểm tra & cài thư viện còn thiếu → tạo `.env` (kèm `APP_SECRET` ngẫu nhiên)
+`app.py` tự động: kiểm tra & cài thư viện còn thiếu → tạo `api_keys.py` nếu thiếu
 → chọn cổng trống → khởi động server → mở trình duyệt.
 
 | Lệnh | Tác dụng |
@@ -23,11 +23,11 @@ python app.py
 Windows: bấm đúp `run.bat` · Linux/macOS: `./run.sh` (tự tạo `.venv`).
 
 Sau khi chạy: Dashboard `/` · mọi file `.html` trong `static/` tại `/<tên>.html` · API docs `/docs`.
-Mở `.env` và điền ít nhất một API key (OPENAI / ANTHROPIC / GEMINI).
+Mở **`api_keys.py`** và điền ít nhất một API key (OpenAI / Anthropic / Gemini). Lưu file là xong, không cần khởi động lại.
 
 ## Cài đặt API trên giao diện
 Menu **⚙ Cài đặt API**: dán key mới, đổi model, bấm **Kiểm tra** để thử key, hoặc **Xoá key**.
-Lưu thẳng vào `.env`, có hiệu lực ngay. Chỉ đổi được từ chính máy chạy server (hoặc khi đã đặt `APP_ACCESS_KEY`).
+Lưu vào `data/api_overrides.json` (ưu tiên hơn `api_keys.py`), có hiệu lực ngay. Chỉ đổi được từ chính máy chạy server (hoặc khi đã đặt `APP_ACCESS_KEY`).
 
 ## AI thông minh hơn ở đâu?
 
@@ -42,9 +42,9 @@ Lưu thẳng vào `.env`, có hiệu lực ngay. Chỉ đổi được từ chí
 - **So sánh nhiều AI** song song; lịch sử SQLite (có xoá); render Markdown + nút sao chép code.
 - Bảo mật: không chạy code tải lên, chặn path traversal, giới hạn tốc độ, tuỳ chọn `APP_ACCESS_KEY`.
 
-## Cấu hình (`.env`)
-Xem `.env.example`. Các biến mới: `APP_ACCESS_KEY`, `MAX_HISTORY_MESSAGES`, `REQUEST_TIMEOUT`,
-`RATE_LIMIT_PER_MIN`, `ALLOW_FALLBACK`. Tên model có thể đổi bất cứ lúc nào qua `*_MODEL`.
+## Cấu hình
+Key, model và `APP_ACCESS_KEY` nằm trong `api_keys.py` (không còn `.env`). Giới hạn như `MAX_UPLOAD_MB`, `RATE_LIMIT_PER_MIN`,
+`REQUEST_TIMEOUT`, `ALLOW_FALLBACK` đặt bằng biến môi trường nếu cần. **Đừng chia sẻ `api_keys.py` nếu key là thật.**
 
 ## API
 `GET /api/health` · `GET /api/providers` · `GET /api/skills` · `POST /api/chat`

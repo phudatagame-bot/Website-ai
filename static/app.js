@@ -208,8 +208,9 @@ $("settingsTab").onclick = () => { $("settings").classList.toggle("hidden"); loa
 const LABELS = { openai: "OpenAI", claude: "Claude (Anthropic)", gemini: "Gemini (Google)" };
 async function loadSettings() {
   const r = await api("/api/settings"); if (!r.ok) return;
-  const { providers } = await r.json();
+  const { providers, diagnostics } = await r.json();
   const box = $("settingsRows"); box.replaceChildren();
+  if (diagnostics) { const dg = document.createElement("div"); dg.className = "setmsg"; dg.textContent = diagnostics; box.append(dg); }
   providers.forEach(p => {
     const row = document.createElement("div"); row.className = "setrow";
     const title = document.createElement("b");
@@ -286,7 +287,10 @@ $("composer").onsubmit = async e => {
   try {
     const r = await api("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const d = await r.json(); wait.remove();
-    if (!r.ok) throw Error(d.detail || "Yêu cầu thất bại");
+    if (!r.ok) {
+      if (r.status === 400 && String(d.detail).startsWith("No provider")) { $("settings").classList.remove("hidden"); loadSettings(); }
+      throw Error(d.detail || "Yêu cầu thất bại");
+    }
     conversationId = d.conversation_id;
     if (d.results) d.results.forEach(x => addMessage(x.provider.toUpperCase() + " · " + x.model, x.answer));
     else addMessage("ROXBOY · " + d.provider + " · " + d.model, d.answer, { data: d });

@@ -3,7 +3,7 @@ import asyncio
 import os
 from dataclasses import dataclass, field
 
-from app.config import ALLOW_FALLBACK, REQUEST_TIMEOUT
+from app.config import ALLOW_FALLBACK, REQUEST_TIMEOUT, reload_env
 
 PROVIDERS = ("openai", "claude", "gemini")
 
@@ -17,6 +17,7 @@ class ProviderResult:
 
 
 def configured_providers() -> dict[str, bool]:
+    reload_env()
     return {
         "openai": bool(os.getenv("OPENAI_API_KEY")),
         "claude": bool(os.getenv("ANTHROPIC_API_KEY")),
@@ -25,6 +26,7 @@ def configured_providers() -> dict[str, bool]:
 
 
 def default_model(provider: str) -> str:
+    reload_env()
     defaults = {
         "openai": os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
         "claude": os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5"),
@@ -41,7 +43,7 @@ def pick_provider(requested: str = "auto") -> str:
     for name in PROVIDERS:
         if ready[name]:
             return name
-    raise ValueError("No provider configured. Add at least one API key to .env.")
+    raise ValueError("No provider configured. Add at least one API key to api_keys.py.")
 
 
 async def generate(provider: str, prompt: str, system: str, model: str | None = None) -> ProviderResult:

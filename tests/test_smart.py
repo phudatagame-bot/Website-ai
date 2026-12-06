@@ -99,18 +99,53 @@ def test_fusion_survives_failed_provider():
     assert out["answer"] == "merged" and "gemini" not in out["provider"]
 
 
-def test_env_store_updates_and_validates(tmp_path):
+def test_env_store_updates_validates_and_clears(tmp_path):
+    import json, os
     from app.services import env_store
-    env = tmp_path / ".env"
-    env.write_text("OPENAI_API_KEY=old\nOTHER=1\n")
-    env_store.update("openai", "sk-newkey-123456789", "gpt-x", path=env)
-    text = env.read_text()
-    assert "OPENAI_API_KEY=sk-newkey-123456789" in text and "OPENAI_MODEL=gpt-x" in text and "OTHER=1" in text
+    f = tmp_path / "o.json"
+    env_store.update("openai", "sk-newkey-123456789", "gpt-x", path=f)
+    data = json.loads(f.read_text())
+    assert data["OPENAI_API_KEY"] == "sk-newkey-123456789" and data["OPENAI_MODEL"] == "gpt-x"
     for bad in ("abc\nINJECT=1", "short"):
         try:
-            env_store.update("openai", bad, path=env)
+            env_store.update("openai", bad, path=f)
             assert False
         except ValueError:
             pass
-    env_store.update("openai", clear=True, path=env)
-    assert "OPENAI_API_KEY=\n" in env.read_text()
+    env_store.update("openai", clear=True, path=f)
+    assert json.loads(f.read_text())["OPENAI_API_KEY"] == "" and "OPENAI_API_KEY" not in os.environ
+
+
+def test_shipped_api_keys_py_is_detected():
+    from app import config
+    got = config._read_keys_py()
+    assert got.get("OPENAI_API_KEY") and got.get("ANTHROPIC_API_KEY") and got.get("GEMINI_API_KEY")
+    assert got.get("GEMINI_MODEL") == "gemini-2.5-flash"
+
+
+def test_reload_applies_keys_py_then_overrides(tmp_path, monkeypatch):
+    import os
+    from app import config
+    kp, ov = tmp_path / "api_keys.py", tmp_path / "o.json"
+    kp.write_text('API_KEYS = {"OPENAI_API_KEY": "sk-from-python-123456", "GEMINI_API_KEY": ""}\n')
+    monkeypatch.setattr(config, "KEYS_PY", kp)
+    monkeypatch.setattr(config, "OVERRIDES", ov)
+    monkeypatch.setattr(config, "_mtimes", {})
+    os.environ.pop("OPENAI_API_KEY", None)
+    config.reload_env()
+    assert os.environ["OPENAI_API_KEY"] == "sk-from-python-123456"
+    ov.write_text('{"OPENAI_API_KEY": "sk-ui-override-123456"}')
+    config.reload_env()
+    assert os.environ["OPENAI_API_KEY"] == "sk-ui-override-123456"
+    ov.write_text('{"OPENAI_API_KEY": ""}')  # removed in the UI
+    config.reload_env()
+    assert "OPENAI_API_KEY" not in os.environ
+
+
+def test_broken_keys_py_is_reported_not_fatal(tmp_path, monkeypatch):
+    from app import config
+    kp = tmp_path / "api_keys.py"
+    kp.write_text("API_KEYS = {")
+    monkeypatch.setattr(config, "KEYS_PY", kp)
+    assert config._read_keys_py() == {}
+    assert "api_keys.py error" in config._error

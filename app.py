@@ -2,7 +2,7 @@
 """
 ROXBOY AI VIP - one-command launcher.
 
-    python app.py                 # install deps if needed, create .env, start server, open browser
+    python app.py                 # install deps if needed, create api_keys.py, start server, open browser
     python app.py --port 9000     # custom port
     python app.py --reload        # auto-reload while developing
     python app.py --public        # listen on 0.0.0.0 (set APP_ACCESS_KEY first!)
@@ -30,7 +30,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 # import name -> pip name
-CORE_MODULES = {"fastapi": "fastapi", "uvicorn": "uvicorn[standard]", "dotenv": "python-dotenv",
+CORE_MODULES = {"fastapi": "fastapi", "uvicorn": "uvicorn[standard]",
                 "httpx": "httpx", "multipart": "python-multipart"}
 PROVIDER_MODULES = {"openai": "openai", "anthropic": "anthropic", "google.genai": "google-genai"}
 
@@ -59,15 +59,13 @@ def ensure_dependencies(auto_install: bool = True) -> None:
         sys.exit("pip install failed. Check your internet connection and try again.")
 
 
-def ensure_env() -> bool:
-    """Create .env from .env.example with a random APP_SECRET. Returns True if newly created."""
-    env, example = ROOT / ".env", ROOT / ".env.example"
-    if env.exists() or not example.exists():
+def ensure_keys_file() -> bool:
+    """Create api_keys.py from api_keys.example.py if missing. Returns True if newly created."""
+    keys, example = ROOT / "api_keys.py", ROOT / "api_keys.example.py"
+    if keys.exists() or not example.exists():
         return False
-    text = example.read_text(encoding="utf-8")
-    text = text.replace("replace-with-a-long-random-secret", secrets.token_urlsafe(32))
-    env.write_text(text, encoding="utf-8")
-    print("[setup] Created .env  ->  open it and add at least one API key.")
+    shutil.copyfile(example, keys)
+    print("[setup] Created api_keys.py  ->  open it and add at least one API key.")
     return True
 
 
@@ -97,8 +95,7 @@ def open_browser_later(url: str, delay: float = 1.6) -> None:
 
 
 def banner(host: str, port: int) -> None:
-    from dotenv import load_dotenv
-    load_dotenv(ROOT / ".env")
+    from app.config import describe_env
     keys = {"OpenAI": "OPENAI_API_KEY", "Claude": "ANTHROPIC_API_KEY", "Gemini": "GEMINI_API_KEY"}
     shown = "localhost" if host in ("127.0.0.1", "0.0.0.0") else host
     print("\n" + "=" * 58)
@@ -110,7 +107,8 @@ def banner(host: str, port: int) -> None:
         if page != "index.html":
             print(f"  Page      : http://{shown}:{port}/{page}")
     for name, var in keys.items():
-        print(f"  {name:<8}  : {'READY' if os.getenv(var) else 'no key (edit .env)'}")
+        print(f"  {name:<8}  : {'READY' if os.getenv(var) else 'no key (edit api_keys.py)'}")
+    print("  " + describe_env())
     if os.getenv("APP_ACCESS_KEY"):
         print("  Access key: ON (browser will ask for it)")
     print("  Stop      : Ctrl+C")
@@ -132,15 +130,15 @@ def main(argv=None) -> None:
     args = parse_args(argv)
     ensure_layout()
     ensure_dependencies(auto_install=not args.no_install)
-    ensure_env()
+    ensure_keys_file()
 
     host = "0.0.0.0" if args.public else args.host
     port = find_free_port(host, args.port)
     if port != args.port:
         print(f"[setup] Port {args.port} is busy, using {port}.")
 
-    from dotenv import load_dotenv
-    load_dotenv(ROOT / ".env")
+    from app.config import reload_env
+    reload_env(force=True)
     if host not in ("127.0.0.1", "localhost") and not os.getenv("APP_ACCESS_KEY"):
         print("[WARNING] Server is reachable from the network but APP_ACCESS_KEY is empty.\n"
               "          Anyone who can reach it can spend your API credits. Set APP_ACCESS_KEY in .env.\n")
